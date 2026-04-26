@@ -24,7 +24,10 @@ import androidx.compose.material.TopAppBar
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Login
+import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.Card
+import androidx.compose.material.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -35,7 +38,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.phireader.domain.model.Book
@@ -49,8 +54,13 @@ fun LibraryScreen(
 ) {
     val viewModel = remember { LibraryViewModel(repository) }
     val books by viewModel.books.collectAsState()
+    val user by viewModel.currentUser.collectAsState()
     val context = LocalContext.current
     var importStatus by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        viewModel.loadUser()
+    }
 
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -68,11 +78,28 @@ fun LibraryScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("PhiReader Library") },
+                title = {
+                    Column {
+                        Text("PhiReader Library")
+                        user?.let {
+                            Text(
+                                text = "${it.name} (${it.email})",
+                                style = MaterialTheme.typography.caption,
+                                color = Color.White.copy(alpha = 0.7f)
+                            )
+                        }
+                    }
+                },
                 actions = {
-                    Button(onClick = onLogin) {
-                        Icon(Icons.Default.Login, contentDescription = "Login")
-                        Text("Login", modifier = Modifier.padding(start = 8.dp))
+                    if (user == null) {
+                        Button(onClick = onLogin) {
+                            Icon(Icons.Default.Login, contentDescription = "Login")
+                            Text("Login", modifier = Modifier.padding(start = 8.dp))
+                        }
+                    } else {
+                        IconButton(onClick = { viewModel.logout() }) {
+                            Icon(Icons.Default.Logout, contentDescription = "Logout", tint = Color.White)
+                        }
                     }
                 }
             )

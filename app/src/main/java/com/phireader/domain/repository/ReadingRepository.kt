@@ -15,5 +15,9 @@ interface ReadingRepository {
     suspend fun syncRemoteData(userId: String)
     suspend fun login(email: String, password: String): Result<String>
     suspend fun register(email: String, password: String, name: String): Result<String>
+    suspend fun logout(): Result<Unit>
+    suspend fun getCurrentUser(): Result<User?>
     suspend fun ensureAnonymousSession(): Result<String>
 }
+
+data class User(val id: String, val name: String, val email: String)

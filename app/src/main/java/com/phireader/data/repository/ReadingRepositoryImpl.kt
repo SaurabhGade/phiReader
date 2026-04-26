@@ -34,6 +34,8 @@ class ReadingRepositoryImpl(
 
     override suspend fun addBook(book: Book) = withContext(ioDispatcher) {
         database.bookDao().insertBook(book.toEntity())
+        remoteDataSource.syncFullBook(book)
+        Unit
     }
 
     override suspend fun updateBookProgress(bookId: String, wordIndex: Int, wpm: Int) = withContext(ioDispatcher) {
@@ -88,15 +90,52 @@ class ReadingRepositoryImpl(
     }
 
     override suspend fun login(email: String, password: String): Result<String> = withContext(ioDispatcher) {
-        remoteDataSource.login(email, password)
+        val result = remoteDataSource.login(email, password)
+        if (result.isSuccess) {
+            syncAllBooks()
+        }
+        result
     }
 
     override suspend fun register(email: String, password: String, name: String): Result<String> = withContext(ioDispatcher) {
-        remoteDataSource.register(email, password, name)
+        val result = remoteDataSource.register(email, password, name)
+        if (result.isSuccess) {
+            syncAllBooks()
+        }
+        result
+    }
+
+    override suspend fun logout(): Result<Unit> = withContext(ioDispatcher) {
+        remoteDataSource.logout()
+    }
+
+    override suspend fun getCurrentUser(): Result<com.phireader.domain.repository.User?> = withContext(ioDispatcher) {
+        remoteDataSource.getCurrentUser().map { user ->
+            com.phireader.domain.repository.User(user.id, user.name, user.email)
+        }
     }
 
     override suspend fun ensureAnonymousSession(): Result<String> = withContext(ioDispatcher) {
         remoteDataSource.createAnonymousSession()
+    }
+
+    private suspend fun syncAllBooks() {
+        // 1. Upload local books to remote
+        database.bookDao().getAllBooks().forEach { entity ->
+            remoteDataSource.syncFullBook(mapToDomain(entity))
+        }
+
+        // 2. Download remote books to local
+        remoteDataSource.fetchAllBooks().onSuccess { remoteBooks ->
+            remoteBooks.forEach { remoteBook ->
+                val local = database.bookDao().getBook(remoteBook.id)
+                if (local == null) {
+                    database.bookDao().insertBook(remoteBook.toEntity())
+                } else if (remoteBook.lastOpenedAt > local.lastOpenedAt) {
+                    database.bookDao().updateBook(remoteBook.toEntity())
+                }
+            }
+        }
     }
 
     private fun mapToDomain(entity: BookEntity): Book {

@@ -33,8 +33,68 @@ class AppwriteRemoteDataSource(client: Client) {
         session.userId
     }
 
-    suspend fun getCurrentUserId(): Result<String> = runCatching {
-        account.get().id
+    suspend fun getCurrentUser(): Result<io.appwrite.models.User<Map<String, Any>>> = runCatching {
+        account.get()
+    }
+
+    suspend fun logout(): Result<Unit> = runCatching {
+        account.deleteSession("current")
+        Unit
+    }
+
+    suspend fun syncFullBook(book: com.phireader.domain.model.Book): Result<Unit> = runCatching {
+        val data = mapOf(
+            "type" to "book_full",
+            "fileName" to book.fileName,
+            "uri" to book.uri,
+            "importedAt" to book.importedAt,
+            "extractedText" to book.extractedText,
+            "wordCount" to book.wordCount,
+            "lastWordIndex" to book.lastWordIndex,
+            "lastOpenedAt" to book.lastOpenedAt,
+            "lastWpm" to book.lastWpm,
+            "highlightColor" to book.highlightColor
+        )
+        try {
+            databases.updateDocument(
+                databaseId = AppwriteConfig.DATABASE_ID,
+                collectionId = AppwriteConfig.COLLECTION_ID,
+                documentId = book.id,
+                data = data
+            )
+        } catch (e: Exception) {
+            databases.createDocument(
+                databaseId = AppwriteConfig.DATABASE_ID,
+                collectionId = AppwriteConfig.COLLECTION_ID,
+                documentId = book.id,
+                data = data,
+                permissions = listOf(
+                    Permission.read(Role.any()),
+                    Permission.write(Role.any()),
+                )
+            )
+        }
+        Unit
+    }
+
+    suspend fun fetchAllBooks(): Result<List<com.phireader.domain.model.Book>> = runCatching {
+        val response = databases.listDocuments(AppwriteConfig.DATABASE_ID, AppwriteConfig.COLLECTION_ID)
+        response.documents.mapNotNull { doc ->
+            val data = doc.data
+            if (data["type"] != "book_full") return@mapNotNull null
+            com.phireader.domain.model.Book(
+                id = doc.id,
+                fileName = data["fileName"] as? String ?: "",
+                uri = data["uri"] as? String ?: "",
+                importedAt = (data["importedAt"] as? Number)?.toLong() ?: 0L,
+                extractedText = data["extractedText"] as? String ?: "",
+                wordCount = (data["wordCount"] as? Number)?.toInt() ?: 0,
+                lastWordIndex = (data["lastWordIndex"] as? Number)?.toInt() ?: 0,
+                lastOpenedAt = (data["lastOpenedAt"] as? Number)?.toLong() ?: 0L,
+                lastWpm = (data["lastWpm"] as? Number)?.toInt() ?: 300,
+                highlightColor = data["highlightColor"] as? String ?: "#FF0000"
+            )
+        }
     }
 
     suspend fun syncBookProgress(bookId: String, progressWordIndex: Int, updatedAt: Long): Result<Unit> = runCatching {
